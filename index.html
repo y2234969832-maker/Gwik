@@ -83,6 +83,7 @@
       <button class="btn btn-ghost" id="prevLearn">← 上一课</button>
       <button class="btn btn-primary grow" id="nextLearn">开始闯关 →</button>
     </div>
+    <button class="btn btn-ghost learn-skip" id="nextLesson">跳过这课，看下一课 →</button>
   </section>
 
   <!-- ======== 游戏 ======== -->
@@ -193,6 +194,10 @@
     <div class="modal-icon" id="modalIcon">🤔</div>
     <h3 id="modalTitle">确定吗？</h3>
     <p id="modalText"></p>
+    <div class="modal-prompt" id="modalPrompt" hidden>
+      <input id="modalInput" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="在这里输入" aria-label="输入确认文字" />
+      <p class="modal-prompt-hint" id="modalPromptHint">请输入「确认重置」四个字</p>
+    </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" id="modalCancel">取消</button>
       <button class="btn btn-primary" id="modalOk">确定</button>

@@ -474,6 +474,22 @@ body.hide-tab .tabbar{display:none;}
 .modal-actions{display:flex;gap:10px;}
 .modal-actions .btn{flex:1;padding:12px;font-size:15px;}
 
+/* 危险操作：手动输入确认 */
+.modal-prompt{margin:-6px 0 16px;}
+.modal-prompt[hidden]{display:none;}
+.modal-prompt input{
+  width:100%;box-sizing:border-box;padding:12px 14px;border-radius:14px;text-align:center;
+  border:2px dashed #ffd9c7;background:#fff8f4;color:#5b4a3f;
+  font-size:17px;font-weight:800;letter-spacing:2px;font-family:inherit;outline:none;
+  transition:border-color .18s ease,background .18s ease;
+}
+.modal-prompt input::placeholder{color:#c9b6a9;font-weight:600;letter-spacing:1px;}
+.modal-prompt input:focus{border-color:var(--red);background:#fff;box-shadow:0 0 0 4px rgba(255,92,122,.12);}
+.modal .modal-prompt-hint{font-size:12px;font-weight:700;color:var(--muted);margin:8px 0 0;}
+.modal-prompt-hint.ok{color:var(--green);}
+.modal .btn-danger:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none;}
+.learn-skip{margin-top:10px;width:100%;padding:11px;font-size:13.5px;color:var(--muted);}
+
 .toast-wrap{
   position:fixed;left:50%;top:20%;transform:translateX(-50%);z-index:70;
   display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:max-content;max-width:90vw;

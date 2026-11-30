@@ -131,7 +131,8 @@ function toast(msg){
   setTimeout(()=> el.remove(), 1900);
 }
 let modalOkFn = null;
-function openModal({icon='🤔', title='确定吗？', text='', okText='确定', cancelText='取消', danger=false, onOk=null}={}){
+let modalWord = '';
+function openModal({icon='🤔', title='确定吗？', text='', okText='确定', cancelText='取消', danger=false, onOk=null, confirmWord=''}={}){
   $('modalIcon').textContent = icon;
   $('modalTitle').textContent = title;
   $('modalText').textContent = text;
@@ -139,11 +140,45 @@ function openModal({icon='🤔', title='确定吗？', text='', okText='确定',
   $('modalCancel').textContent = cancelText;
   $('modalOk').className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
   modalOkFn = onOk;
+  modalWord = confirmWord || '';
+  const box = $('modalPrompt');
+  const input = $('modalInput');
+  const hint = $('modalPromptHint');
+  if(modalWord){
+    box.hidden = false;
+    input.value = '';
+    input.placeholder = '输入「' + modalWord + '」';
+    hint.textContent = '请输入「' + modalWord + '」' + modalWord.length + ' 个字，才能确认';
+    hint.classList.remove('ok');
+    $('modalOk').disabled = true;
+    setTimeout(()=>{ try{ input.focus(); }catch(e){} }, 80);
+  }else{
+    box.hidden = true;
+    $('modalOk').disabled = false;
+  }
   $('modal').hidden = false;
 }
-function closeModal(){ $('modal').hidden = true; modalOkFn = null; }
+function closeModal(){
+  $('modal').hidden = true;
+  modalOkFn = null;
+  modalWord = '';
+  $('modalPrompt').hidden = true;
+  $('modalOk').disabled = false;
+}
+function checkModalWord(){
+  if(!modalWord) return true;
+  const ok = $('modalInput').value.trim() === modalWord;
+  $('modalOk').disabled = !ok;
+  $('modalPromptHint').classList.toggle('ok', ok);
+  $('modalPromptHint').textContent = ok ? '可以点「' + modalWord + '」了' : '请输入「' + modalWord + '」' + modalWord.length + ' 个字，才能确认';
+  return ok;
+}
+$('modalInput').addEventListener('input', checkModalWord);
+$('modalInput').addEventListener('keydown', e=>{
+  if(e.key === 'Enter' && !e.isComposing && checkModalWord()){ e.preventDefault(); $('modalOk').click(); }
+});
 $('modalCancel').onclick = closeModal;
-$('modalOk').onclick = ()=>{ const fn = modalOkFn; closeModal(); if(fn) fn(); };
+$('modalOk').onclick = ()=>{ if(!checkModalWord()) return; const fn = modalOkFn; closeModal(); if(fn) fn(); };
 $('modal').addEventListener('click', e=>{ if(e.target === $('modal')) closeModal(); });
 
 function confetti(){
@@ -201,6 +236,7 @@ function sfxClick(){ tone(520,0,.05,'sine',.035); }
 const speechOK = ('speechSynthesis' in window) && ('SpeechSynthesisUtterance' in window);
 let voices = [];
 let enVoice = null;
+let localVoice = null;
 function pickVoice(){
   if(!speechOK) return;
   voices = window.speechSynthesis.getVoices() || [];
@@ -211,11 +247,15 @@ function pickVoice(){
     if(/en[-_]US/i.test(v.lang)) s += 4;
     if(/(female|samantha|zira|aria|jenny|google us english|microsoft aria)/i.test(v.name||'')) s += 3;
     if(/en[-_]GB/i.test(v.lang)) s += 1;
-    if(v.localService) s += 3;        // 离线可用优先，避免断网时没声音
+    if(v.localService) s += 2;
     return s;
   };
   en.sort((a,b)=> score(b) - score(a));
   enVoice = en[0] || null;
+  // 本地音色才能可靠地改变语速（在线音色会忽略 rate）
+  const locals = en.filter(v => v.localService);
+  locals.sort((a,b)=> score(b) - score(a));
+  localVoice = locals[0] || null;
 }
 if(speechOK){
   pickVoice();
@@ -223,30 +263,79 @@ if(speechOK){
 }
 function utter(text, rate){
   if(!speechOK) return null;
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'en-US';
+  const u = new SpeechSynthesisUtterance(String(text));
+  const wantSlow = typeof rate === 'number' && rate < 0.8;
+  let v = enVoice;
+  if(!v){ pickVoice(); v = enVoice; }
+  // 慢读时如果当前是在线音色（它不认 rate），换成同语言的本地音色
+  if(wantSlow && v && !v.localService && localVoice) v = localVoice;
+  if(v) u.voice = v;
+  u.lang = (v && v.lang) || 'en-US';
   u.rate = rate || progress.settings.rate || 0.9;
   u.pitch = 1.08;
-  if(!enVoice) pickVoice();
-  if(enVoice) u.voice = enVoice;
   return u;
 }
+let speakToken = 0;
 function speak(text, rate){
   if(!speechOK || !text) return;
+  const token = ++speakToken;
   try{
     window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utter(text, rate));
+    // Chrome 在 cancel 之后立刻 speak 偶尔会吞掉第一句，隔开一拍更稳
+    setTimeout(()=>{
+      if(token !== speakToken) return;
+      try{ window.speechSynthesis.speak(utter(text, rate)); }catch(e){}
+    }, 60);
   }catch(e){}
 }
-function speakQueue(list, rate){
+function speakQueue(list, rate, gapMs){
   if(!speechOK) return;
+  const token = ++speakToken;
+  const queue = list.filter(Boolean);
   try{
     window.speechSynthesis.cancel();
-    list.filter(Boolean).forEach(t=>{
-      const u = utter(t, rate);
-      if(u) window.speechSynthesis.speak(u);
-    });
+    setTimeout(()=>{
+      if(token !== speakToken) return;
+      let i = 0;
+      const step = ()=>{
+        if(token !== speakToken || i >= queue.length) return;
+        const u = utter(queue[i++], rate);
+        if(!u) return;
+        // 逐句排队，句与句之间可以留白，慢读时更有“一个字一个字教”的感觉
+        if(i < queue.length || gapMs){
+          u.onend = ()=> setTimeout(step, gapMs || 0);
+          u.onerror = ()=> setTimeout(step, gapMs || 0);
+        }
+        try{ window.speechSynthesis.speak(u); }catch(e){}
+      };
+      step();
+    }, 60);
   }catch(e){}
+}
+// 慢读：语速 0.45 + 本地音色 + 句间留白，三重保证真的“慢下来”
+function speakSlow(){
+  const item = CHAPTERS[cur.ci].lessons[cur.li];
+  const btn = $('slowBtn');
+  if(btn && speechOK){
+    if(!btn.dataset.restore) btn.dataset.restore = btn.textContent;
+    btn.textContent = '🐢 慢慢读…';
+    clearTimeout(btn._t);
+    btn._t = setTimeout(()=>{
+      if(btn.dataset.restore) btn.textContent = btn.dataset.restore;
+      delete btn.dataset.restore;
+    }, 1600);
+  }
+  if(item.type === 'letter'){
+    speakQueue([item.letter + '.', item.word], 0.45, 320);
+  }else if(item.type === 'sentence'){
+    speak(item.en, 0.45);
+  }else if(localVoice){
+    // 有本地音色，rate 会被真正执行，读一遍就够
+    speakQueue([item.word], 0.45, 0);
+  }else{
+    // 只有在线音色时它对语速不敏感，读两遍并留白，听感上一定比正常慢
+    speakQueue([item.word, item.word], 0.45, 380);
+  }
 }
 
 /* ---------------- 视图切换 ---------------- */
@@ -457,13 +546,29 @@ function renderLearn(){
   $('prevLearn').disabled = cur.li === 0;
   $('prevLearn').style.opacity = cur.li === 0 ? .45 : 1;
 
+  // 下一课：本章还有课就直接跳；章末且下一章已解锁就进下一章
+  const isLastLesson = cur.li >= ch.lessons.length - 1;
+  const nextChOpen = cur.ci + 1 < CHAPTERS.length && isUnlocked(cur.ci + 1);
+  const skipBtn = $('nextLesson');
+  if(!isLastLesson){
+    skipBtn.textContent = '跳过这课，看下一课 →';
+    skipBtn.disabled = false; skipBtn.style.opacity = 1;
+  }else if(nextChOpen){
+    skipBtn.textContent = '这一章学完了，去下一章 →';
+    skipBtn.disabled = false; skipBtn.style.opacity = 1;
+  }else{
+    skipBtn.textContent = cur.ci + 1 < CHAPTERS.length ? '先闯关解锁下一章 →' : '这是最后一课啦';
+    skipBtn.disabled = true; skipBtn.style.opacity = .45;
+  }
+
   // 点标题也能读
   titleEl.onclick = ()=> speakCurrent();
 
   $('speakBtn').onclick = ()=>{ sfxClick(); speakCurrent(); };
-  $('slowBtn').onclick  = ()=>{ sfxClick(); speakCurrent(0.55); };
+  $('slowBtn').onclick  = ()=>{ sfxClick(); speakSlow(); };
   $('prevLearn').onclick = ()=>{ if(cur.li > 0){ sfxClick(); cur.li--; progress.last={ch:ch.id,idx:cur.li}; saveProgress(); renderLearn(); } };
   $('nextLearn').onclick = ()=>{ sfxClick(); startLessonGame(); };
+  $('nextLesson').onclick = ()=>{ sfxClick(); gotoNextLearn(); };
 
   if(!speechOK){
     $('speakBtn').disabled = true;
@@ -479,6 +584,22 @@ function speakCurrent(rate){
   const item = CHAPTERS[cur.ci].lessons[cur.li];
   if(item.type === 'letter') speakQueue([item.letter, item.word], rate);
   else speak(item.type === 'sentence' ? item.en : item.word, rate);
+}
+// 不闯关，直接看下一课（不想做题时也能往下翻）
+function gotoNextLearn(){
+  const ch = CHAPTERS[cur.ci];
+  if(cur.li < ch.lessons.length - 1){
+    cur.li++;
+    progress.last = { ch: ch.id, idx: cur.li };
+    saveProgress();
+    renderLearn();
+    return;
+  }
+  if(cur.ci + 1 < CHAPTERS.length && isUnlocked(cur.ci + 1)){
+    openLearn(cur.ci + 1, 0);
+    return;
+  }
+  toast(cur.ci + 1 < CHAPTERS.length ? '先闯关把这一章学到 60%，下一章就解锁啦～' : '这已经是最后一课啦');
 }
 
 /* ---------------- 题目生成 ---------------- */
@@ -1116,8 +1237,8 @@ $$('#rateSeg button').forEach(b=>{
 $('resetBtn').onclick = ()=>{
   openModal({
     icon:'⚠️', title:'重置全部进度？',
-    text:'星星、学会的课、错题本和学习记录都会被清除，且无法恢复。',
-    okText:'确认重置', danger:true,
+    text:'星星、学会的课、错题本和学习记录都会被清除，且无法恢复。请手动输入下面的四个字确认。',
+    okText:'确认重置', danger:true, confirmWord:'确认重置',
     onOk(){
       try{ localStorage.removeItem(STORE_KEY); localStorage.removeItem(OLD_KEY); }catch(e){}
       progress = blankProgress();
