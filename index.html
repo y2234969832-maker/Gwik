@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#fff6ef" />
+<meta name="description" content="给 5 岁孩子的英语启蒙闯关：字母、单词、日常短句和小游戏，离线也能玩。" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="快乐英语" />
+<title>快乐英语乐园 · 5 岁启蒙</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ======== 顶栏 ======== -->
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-avatar">🐻</span>
+    <span class="brand-name">快乐英语乐园</span>
+  </div>
+  <div class="top-stats">
+    <span class="badge badge-star" title="累计星星">⭐ <b id="starCount">0</b></span>
+    <span class="badge badge-streak" title="连续学习天数">🔥 <b id="streakBadge">0</b></span>
+    <button class="icon-btn" id="muteBtn" aria-label="声音开关">🔊</button>
+  </div>
+</header>
+
+<main id="app">
+
+  <!-- ======== 首页 · 地图 ======== -->
+  <section id="screen-home" class="screen active">
+    <div class="hero">
+      <div class="hero-text">
+        <p class="hero-hi" id="heroHi">亲爱的小朋友</p>
+        <h1 class="hero-title" id="heroTitle">今天也要开心学英语呀</h1>
+      </div>
+      <div class="hero-mascot" aria-hidden="true">🐻</div>
+    </div>
+
+    <div id="continueCard" class="continue-card"></div>
+    <div id="dailyCard" class="daily-card"></div>
+
+    <div class="section-head">
+      <h2>闯关地图</h2>
+      <span class="section-sub" id="mapSub">8 大关</span>
+    </div>
+    <div id="chapterList" class="chapter-list"></div>
+  </section>
+
+  <!-- ======== 课目录 ======== -->
+  <section id="screen-lessons" class="screen">
+    <button class="back-btn" data-go="home">← 返回地图</button>
+    <div class="lesson-head">
+      <div class="lesson-head-icon" id="lessonHeadIcon">🔤</div>
+      <div>
+        <div class="lesson-head-name" id="lessonHeadName">字母 ABC</div>
+        <div class="lesson-head-desc" id="lessonHeadDesc">26 个字母和它们的例词</div>
+      </div>
+      <div class="lesson-head-progress" id="lessonHeadProgress">0/26</div>
+    </div>
+    <div class="lesson-grid" id="lessonGrid"></div>
+  </section>
+
+  <!-- ======== 学习卡 ======== -->
+  <section id="screen-learn" class="screen">
+    <button class="back-btn" data-go="lessons">← 返回课表</button>
+    <div class="learn-card">
+      <div class="learn-badge" id="learnMeta">第 1 课</div>
+      <div class="learn-emoji" id="learn-emoji">🍎</div>
+      <div class="learn-title" id="learn-title">A a</div>
+      <div class="learn-sub" id="learn-sub">Apple · 苹果</div>
+      <div class="learn-actions">
+        <button id="speakBtn" class="btn btn-primary">🔊 读一读</button>
+        <button id="slowBtn" class="btn btn-ghost">🐢 慢一点</button>
+      </div>
+    </div>
+    <div class="row-between">
+      <button class="btn btn-ghost" id="prevLearn">← 上一课</button>
+      <button class="btn btn-primary grow" id="nextLearn">开始闯关 →</button>
+    </div>
+  </section>
+
+  <!-- ======== 游戏 ======== -->
+  <section id="screen-game" class="screen">
+    <div class="game-top">
+      <button class="back-btn" data-go="home">← 退出</button>
+      <div class="game-dots" id="gameDots"></div>
+      <div class="game-tag" id="gameName">闯关</div>
+    </div>
+    <div id="gameBoard" class="game-board"></div>
+  </section>
+
+  <!-- ======== 结算 ======== -->
+  <section id="screen-result" class="screen">
+    <div class="result-card">
+      <div id="resultEmoji" class="result-emoji">🎉</div>
+      <div id="resultTitle" class="result-title">太棒了！</div>
+      <div id="resultStars" class="result-stars"></div>
+      <p id="resultMsg" class="result-msg">你学会了新单词！</p>
+      <div class="result-actions">
+        <button class="btn btn-ghost" id="btnAgain">再玩一次</button>
+        <button class="btn btn-primary" id="btnNext">下一课 →</button>
+      </div>
+      <button class="link-btn" id="resultHome">回到地图</button>
+    </div>
+  </section>
+
+  <!-- ======== 错题本 ======== -->
+  <section id="screen-review" class="screen">
+    <div class="section-head">
+      <h2>⭐ 我的错题本</h2>
+      <span class="section-sub" id="reviewCount">0 个词</span>
+    </div>
+    <p class="intro">答错过的词会收进这里，复习答对一次就毕业啦。</p>
+    <div id="reviewList" class="review-list"></div>
+    <div class="row-between review-actions">
+      <button class="btn btn-ghost" id="reviewClear">清空</button>
+      <button class="btn btn-primary grow" id="reviewStart">开始复习 🚀</button>
+    </div>
+  </section>
+
+  <!-- ======== 家长页 ======== -->
+  <section id="screen-parent" class="screen">
+    <div class="section-head">
+      <h2>👨‍👩‍👧 家长看板</h2>
+      <span class="section-sub">学习报告</span>
+    </div>
+    <div class="stats-grid" id="statsGrid"></div>
+
+    <div class="panel">
+      <h3>各关掌握情况</h3>
+      <div id="chapterStats" class="chapter-stats"></div>
+    </div>
+
+    <div class="panel">
+      <h3>需要多练的词</h3>
+      <div id="wrongTop" class="wrong-top"></div>
+    </div>
+
+    <div class="panel">
+      <h3>设置</h3>
+      <div class="setting-row">
+        <div>
+          <div class="setting-name">音效</div>
+          <div class="setting-desc">答对、答错的提示音</div>
+        </div>
+        <button class="switch" id="soundSwitch" role="switch" aria-checked="true"><span></span></button>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-name">朗读速度</div>
+          <div class="setting-desc">孩子听不清时可以调慢</div>
+        </div>
+        <div class="seg" id="rateSeg">
+          <button data-rate="0.7">慢</button>
+          <button data-rate="0.9">正常</button>
+          <button data-rate="1.1">快</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel install-panel" id="installPanel">
+      <h3>📲 装到手机桌面</h3>
+      <p class="setting-desc" id="installHint">装好后从桌面图标直接打开，全屏无地址栏，断网也能继续玩。</p>
+      <button class="btn btn-primary" id="installBtn">安装到桌面</button>
+    </div>
+
+    <div class="panel danger-panel">
+      <h3>重置进度</h3>
+      <p class="setting-desc">清除本机所有星星、错题和学习记录，无法恢复。</p>
+      <button class="btn btn-danger" id="resetBtn">重置全部进度</button>
+    </div>
+
+    <p class="footnote">数据只保存在这台设备的浏览器里，不上传网络；清理浏览器数据会一并清除。</p>
+  </section>
+</main>
+
+<!-- ======== 底部导航 ======== -->
+<nav class="tabbar" id="tabbar">
+  <button class="tab active" data-nav="home"><span>🗺️</span>地图</button>
+  <button class="tab" data-nav="review"><span>⭐</span>错题本</button>
+  <button class="tab" data-nav="parent"><span>👨‍👩‍👧</span>家长</button>
+</nav>
+
+<!-- ======== 弹窗 / 提示 ======== -->
+<div class="modal-mask" id="modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-icon" id="modalIcon">🤔</div>
+    <h3 id="modalTitle">确定吗？</h3>
+    <p id="modalText"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="modalCancel">取消</button>
+      <button class="btn btn-primary" id="modalOk">确定</button>
+    </div>
+  </div>
+</div>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<div id="confetti" class="confetti" aria-hidden="true"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

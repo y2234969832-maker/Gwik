@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "快乐英语乐园 · 5 岁英语启蒙",
+  "short_name": "快乐英语",
+  "description": "给 5 岁孩子的英语启蒙闯关：字母、单词、日常短句和小游戏，离线也能玩。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#fff6ef",
+  "theme_color": "#ff8a3d",
+  "categories": ["education", "kids"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
