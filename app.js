@@ -275,48 +275,163 @@ function utter(text, rate){
   u.pitch = 1.08;
   return u;
 }
-let speakToken = 0;
-function speak(text, rate){
+/* ---- 预生成的老师录音：能播录音就播录音，缺文件才回落到浏览器 TTS ---- */
+const bank = { en: null, zh: null, ready: false, mode: 'path' };
+const clipEl = (typeof Audio === 'function') ? new Audio() : null;
+if(clipEl) clipEl.preload = 'auto';
+let clipSettle = null;
+let speechGen = 0;
+
+function loadBank(){
+  // file:// 下浏览器不允许 fetch 本地 json，所以优先用 audio/bank.js 挂到 window 上的数据
+  const fromScript = window.AUDIO_BANK;
+  if(fromScript && fromScript.en){
+    bank.en = fromScript.en || {};
+    bank.zh = fromScript.zh || {};
+    bank.mode = (fromScript.v >= 3) ? 'b64' : 'path';
+    bank.ready = true;
+    return;
+  }
+  if(!window.fetch) return;
+  fetch('audio/index.json', { cache: 'force-cache' })
+    .then(r => (r && r.ok) ? r.json() : null)
+    .then(d => {
+      if(!d) return;
+      bank.en = d.en || {};
+      bank.zh = d.zh || {};
+      bank.mode = 'path';
+      bank.ready = true;
+    })
+    .catch(()=>{});
+}
+loadBank();
+
+function bankEntry(text){
+  const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+  if(!t) return null;
+  if(bank.en && bank.en[t]) return bank.en[t];
+  if(bank.zh && bank.zh[t]) return bank.zh[t];
+  return null;
+}
+
+/* 录音在 bank.js 里是 base64，第一次用到时转成 Blob URL 再播；
+   老格式（路径字符串）直接返回路径。 */
+const clipUrls = new Map();
+function b64ToBytes(b64){
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function clipUrl(text){
+  const key = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+  if(!key) return null;
+  if(clipUrls.has(key)) return clipUrls.get(key);
+  const e = bankEntry(key);
+  if(!e) return null;
+  let url = null;
+  if(typeof e === 'string'){
+    url = (bank.mode === 'b64') ? URL.createObjectURL(new Blob([b64ToBytes(e)], { type: 'audio/mpeg' })) : e;
+  }else if(e.n){
+    url = e.n;
+  }
+  if(url) clipUrls.set(key, url);
+  return url;
+}
+
+// 播一条 mp3；被下一条打断时会以 false 结束，避免队列卡住
+function playClip(url, rate){
+  if(clipSettle) clipSettle(false);
+  return new Promise(resolve => {
+    if(!clipEl || !url) return resolve(false);
+    let settled = false;
+    const settle = ok => {
+      if(settled) return;
+      settled = true;
+      if(clipSettle === settle) clipSettle = null;
+      resolve(ok);
+    };
+    clipSettle = settle;
+    clipEl.onended = () => settle(true);
+    clipEl.onerror = () => settle(false);
+    try{
+      clipEl.preservesPitch = true;   // 放慢时不变成“怪兽音”
+      clipEl.mozPreservesPitch = true;
+      clipEl.webkitPreservesPitch = true;
+      clipEl.src = url;
+      clipEl.playbackRate = rate || 1;
+      const p = clipEl.play();
+      if(p && p.catch) p.catch(() => settle(false));
+    }catch(e){ settle(false); }
+  });
+}
+
+function stopSpeak(){
+  speechGen++;
+  if(clipSettle) clipSettle(false);
+  if(clipEl){ try{ clipEl.pause(); }catch(e){} }
+  if(speechOK){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+}
+
+function ttsSpeak(text, rate){
   if(!speechOK || !text) return;
-  const token = ++speakToken;
-  try{
-    window.speechSynthesis.cancel();
-    // Chrome 在 cancel 之后立刻 speak 偶尔会吞掉第一句，隔开一拍更稳
-    setTimeout(()=>{
-      if(token !== speakToken) return;
-      try{ window.speechSynthesis.speak(utter(text, rate)); }catch(e){}
-    }, 60);
-  }catch(e){}
+  const u = utter(text, rate);
+  if(!u) return;
+  try{ window.speechSynthesis.speak(u); }catch(e){}
 }
-function speakQueue(list, rate, gapMs){
-  if(!speechOK) return;
-  const token = ++speakToken;
-  const queue = list.filter(Boolean);
-  try{
-    window.speechSynthesis.cancel();
-    setTimeout(()=>{
-      if(token !== speakToken) return;
-      let i = 0;
-      const step = ()=>{
-        if(token !== speakToken || i >= queue.length) return;
-        const u = utter(queue[i++], rate);
-        if(!u) return;
-        // 逐句排队，句与句之间可以留白，慢读时更有“一个字一个字教”的感觉
-        if(i < queue.length || gapMs){
-          u.onend = ()=> setTimeout(step, gapMs || 0);
-          u.onerror = ()=> setTimeout(step, gapMs || 0);
-        }
-        try{ window.speechSynthesis.speak(u); }catch(e){}
-      };
-      step();
-    }, 60);
-  }catch(e){}
+
+function ttsSpeakOnce(text, rate){
+  return new Promise(resolve => {
+    if(!speechOK || !text) return resolve();
+    const u = utter(text, rate);
+    if(!u) return resolve();
+    u.onend = () => resolve();
+    u.onerror = () => resolve();
+    try{ window.speechSynthesis.speak(u); }catch(e){ resolve(); }
+  });
 }
-// 慢读：语速 0.45 + 本地音色 + 句间留白，三重保证真的“慢下来”
+
+function speakBanked(text, rate){
+  if(!bank.ready) return Promise.resolve(false);
+  const url = clipUrl(text);
+  if(!url) return Promise.resolve(false);
+  // 录音里已经是真人语速：「慢」用 0.62 倍速、「快」用 1.18 倍速，音调都保持不变
+  const r = (typeof rate === 'number') ? rate : ((progress.settings && progress.settings.rate) || 0.9);
+  const speed = r < 0.8 ? 0.62 : (r > 1.05 ? 1.18 : 1);
+  return playClip(url, speed);
+}
+
+function speak(text, rate){
+  if(!text) return;
+  stopSpeak();
+  const gen = speechGen;
+  speakBanked(text, rate).then(ok => {
+    if(ok || gen !== speechGen) return;
+    ttsSpeak(text, rate);
+  });
+}
+
+async function speakQueue(list, rate, gapMs){
+  const queue = (list || []).filter(Boolean);
+  if(!queue.length) return;
+  stopSpeak();
+  const gen = speechGen;
+  const gap = gapMs || 0;
+  for(let i = 0; i < queue.length; i++){
+    if(gen !== speechGen) return;
+    let ok = false;
+    try{ ok = await speakBanked(queue[i], rate); }catch(e){ ok = false; }
+    if(gen !== speechGen) return;
+    if(!ok) await ttsSpeakOnce(queue[i], rate);
+    if(i < queue.length - 1 && gap) await new Promise(r => setTimeout(r, gap));
+  }
+}
+
+// 慢读：直接播预生成的慢速录音（录音里语速已经放慢），没有录音才退回 TTS 的 0.45
 function speakSlow(){
   const item = CHAPTERS[cur.ci].lessons[cur.li];
   const btn = $('slowBtn');
-  if(btn && speechOK){
+  if(btn){
     if(!btn.dataset.restore) btn.dataset.restore = btn.textContent;
     btn.textContent = '🐢 慢慢读…';
     clearTimeout(btn._t);
@@ -326,16 +441,19 @@ function speakSlow(){
     }, 1600);
   }
   if(item.type === 'letter'){
-    speakQueue([item.letter + '.', item.word], 0.45, 320);
+    speakQueue([item.letter, item.word], 0.45, 300);
   }else if(item.type === 'sentence'){
     speak(item.en, 0.45);
-  }else if(localVoice){
-    // 有本地音色，rate 会被真正执行，读一遍就够
-    speakQueue([item.word], 0.45, 0);
   }else{
-    // 只有在线音色时它对语速不敏感，读两遍并留白，听感上一定比正常慢
-    speakQueue([item.word, item.word], 0.45, 380);
+    speak(item.word, 0.45);
   }
+}
+
+// 结果页的一句真人鼓励
+function praise(stars){
+  if(!bank.ready) return;
+  const line = stars >= 3 ? '真棒！' : (stars === 2 ? '很好，我们再试一次。' : '慢一点，不要着急。');
+  setTimeout(()=> speak(line, 0.9), 600);
 }
 
 /* ---------------- 视图切换 ---------------- */
@@ -570,9 +688,9 @@ function renderLearn(){
   $('nextLearn').onclick = ()=>{ sfxClick(); startLessonGame(); };
   $('nextLesson').onclick = ()=>{ sfxClick(); gotoNextLearn(); };
 
-  if(!speechOK){
+  if(!speechOK && !bank.ready){
     $('speakBtn').disabled = true;
-    $('speakBtn').textContent = '浏览器不支持朗读';
+    $('speakBtn').textContent = '这台设备不支持朗读';
     $('slowBtn').disabled = true;
   }
 
@@ -1028,6 +1146,7 @@ function finishGame(){
   show('result');
   sfxStar();
   if(stars === 3) confetti();
+  praise(stars);
 }
 function renderStars(stars){
   const box = $('resultStars');

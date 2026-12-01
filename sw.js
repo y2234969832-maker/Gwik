@@ -1,13 +1,14 @@
 /* 快乐英语乐园 · Service Worker
    目标：装到手机桌面后，断网也能打开和玩。
    策略：应用外壳预缓存 + 导航请求「网络优先、离线回退到缓存」。 */
-const VERSION = 'kids-english-v2';
+const VERSION = 'kids-english-v4';
 const SHELL = [
   './',
   './index.html',
   './style.css',
   './data.js',
   './app.js',
+  './audio/bank.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
